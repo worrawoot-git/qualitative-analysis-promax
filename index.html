@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Qualitative Research Analyzer - Precision Filter</title>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.4.21/mammoth.browser.min.js"></script>
+    <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+    <script src="https://unpkg.com/docx@7.1.0/build/index.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    
+    <style>
+        :root { --primary: #2c3e50; --secondary: #3498db; --success: #27ae60; --danger: #e74c3c; }
+        body { font-family: 'Sarabun', sans-serif; background-color: #f8f9fa; padding: 20px; }
+        .container { max-width: 1100px; margin: auto; background: white; padding: 40px; border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        h1 { text-align: center; color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 15px; }
+        .card { background: #fff; border: 1px solid #e1e4e8; padding: 25px; margin-bottom: 25px; border-radius: 12px; }
+        .card h3 { margin-top: 0; color: var(--primary); border-left: 5px solid var(--secondary); padding-left: 15px; }
+        
+        /* Input สำหรับกำหนดคำ 3-7 คำ */
+        .config-box { background: #fdf9f0; border: 1px solid #f39c12; padding: 15px; border-radius: 8px; margin-bottom: 20px; }
+        .input-tags { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 5px; margin-top: 5px; font-family: 'Sarabun'; }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; display: none; background: #ffffff; }
+        th { background-color: #f2f2f2; color: #333; padding: 12px; border: 1px solid #ccc; text-align: left; }
+        td { padding: 12px; border: 1px solid #ccc; background: #ffffff; }
+        .chart-container { height: 350px; width: 100%; margin-top: 20px; display: none; background: #ffffff; }
+        #network-viz { height: 450px; border: 1px solid #ddd; border-radius: 8px; display: none; margin-top: 15px; background: #ffffff; }
+        .btn-group { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-top: 30px; border-top: 1px solid #eee; padding-top: 20px; }
+        button { padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; display: flex; align-items: center; gap: 8px; font-family: 'Sarabun'; transition: 0.3s; }
+        .btn-process { background: var(--secondary); color: white; }
+        .btn-save { background: var(--success); color: white; }
+        .btn-download-img { background: #673ab7; color: white; margin-top: 10px; display: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1><i class="fa-solid fa-filter"></i> Research Analyzer (Precision Clean)</h1>
+
+    <div class="card" style="border: 2px dashed var(--secondary); background: #f0f7ff; text-align: center;">
+        <strong>📂 อัปโหลดไฟล์ (.pdf, .docx, .txt)</strong><br><br>
+        <input type="file" id="fileInput" accept=".txt,.docx,.pdf">
+    </div>
+
+    <div class="card config-box">
+        <strong>🔍 กำหนดคำหลักที่ต้องการค้นหา (3-7 คำ)</strong><br>
+        <span style="font-size: 12px; color: #e67e22;">*ใส่คำที่ต้องการเน้น เช่น: เศรษฐกิจ, สังคม, สุขภาพ (คั่นด้วยเครื่องหมายจุลภาค ,)</span>
+        <input type="text" id="customKeywords" class="input-tags" placeholder="เช่น: รายได้, ปัญหา, แนวทาง, พัฒนา">
+    </div>
+
+    <div class="card">
+        <h3>1. ผลการวิเคราะห์รหัส</h3>
+        <button class="btn-process" onclick="runCoding()"><i class="fa-solid fa-bolt"></i> ประมวลผลและกรองคำฟุ่มเฟือย</button>
+        <div class="chart-container" id="chart-wrapper"><canvas id="barChart"></canvas></div>
+        <table id="table-coding">
+            <thead>
+                <tr>
+                    <th width="10%">ลำดับ</th>
+                    <th width="40%">รหัส / คำหลัก (Core Code)</th>
+                    <th width="25%">ความถี่</th>
+                    <th width="25%">ร้อยละ (%)</th>
+                </tr>
+            </thead>
+            <tbody id="tbody-coding"></tbody>
+        </table>
+    </div>
+
+    <div class="card">
+        <h3>2. การวิเคราะห์ประเด็นหลัก</h3>
+        <button class="btn-process" onclick="runTopics()"><i class="fa-solid fa-list-check"></i> วิเคราะห์ประเด็น</button>
+        <table id="table-topics">
+            <thead>
+                <tr><th width="30%">ประเด็นหลัก</th><th width="70%">รหัสที่เกี่ยวข้อง</th></tr>
+            </thead>
+            <tbody id="tbody-topics"></tbody>
+        </table>
+    </div>
+
+    <div class="card">
+        <h3>3. เครือข่ายความสัมพันธ์ (White BG)</h3>
+        <button class="btn-process" onclick="runNetwork()"><i class="fa-solid fa-project-diagram"></i> วิเคราะห์เครือข่าย</button>
+        <div id="network-viz"></div>
+        <button id="btnDownPNG" class="btn-download-img" onclick="downloadNetworkPNG()">
+            <i class="fa-solid fa-image"></i> ดาวน์โหลดกราฟ (พื้นหลังขาว)
+        </button>
+    </div>
+
+    <div class="btn-group">
+        <button class="btn-save" style="background: #2c3e50;" onclick="runAll()">⚡ ประมวลผลทั้งหมด</button>
+        <button class="btn-save" onclick="exportToWord()">💾 บันทึกรายงาน Word</button>
+        <button onclick="location.reload()" style="background: #e74c3c; color:white;">🔄 ล้างข้อมูล</button>
+    </div>
+</div>
+
+<script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+    let rawText = "";
+    let analysisResults = { coding: [], topics: [], totalWords: 0 };
+    let myChart = null;
+
+    // รายการ Stopwords ที่คุณระบุเพิ่มเติม
+    const stopWords = [
+        "และ", "หรือ", "แต่", "ที่", "ซึ่ง", "อัน", "ใน", "จาก", "ของ", "กับ", "โดย", "เพื่อ", "แก่", "แด่", "ต่อ", "ด้วย", "ได้", "ให้", "เป็น", "จะ", "มี", "ความ", "การ", "นี้", "นั้น", "เหล่า", "แบบ", "อย่าง", "คือ", "ถ้า", "ว่า", "นะ", "ครับ", "ค่ะ", "ก็", "ถึง", "ยัง", "ไป", "มา", "แล้ว", "อยู่", "คือ", "ฯลฯ",
+        "เช่น", "ดังนั้น", "เพราะฉะนั้น", "เป็นต้น", "ส่วนที่", "อย่างไร", "ยังไง", "ทำไม", "เมื่อไหร่", "ใคร", "ที่ไหน", "ประการ", "เหล่านี้", "ดังกล่าว", "ตาม", "สำหรับ", "อาจ", "มัก", "ได้แก่", "อื่นๆ", "อีกทั้ง", "เนื่องจาก",
+        "นักวิจัยต้องการทราบ", "กรณีศึกษา", "ชื่อหมู่บ้าน", "หมู่บ้าน", "ตำบล", "อำเภอ", "จังหวัด", "ประเทศ", "หรือไม่", "แบบสัมภาษณ์", "แบบสอบถาม",
+        // คำเพิ่มเติมที่คุณระบุล่าสุด
+        "ไม่", "ใช่", "ไม่ใช่", "ทราบ", "ไม่ทราบ"
+    ];
+
+    document.getElementById('fileInput').addEventListener('change', async function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        if (file.name.endsWith('.pdf')) {
+            const arrayBuffer = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            let fullText = "";
+            for (let i = 1; i <= pdf.numPages; i++) {
+                const page = await pdf.getPage(i);
+                const content = await page.getTextContent();
+                fullText += content.items.map(item => item.str).join(" ") + " ";
+            }
+            rawText = fullText;
+        } else if (file.name.endsWith('.docx')) {
+            mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() }).then(res => rawText = res.value);
+        } else {
+            const reader = new FileReader();
+            reader.onload = (e) => rawText = e.target.result;
+            reader.readAsText(file);
+        }
+    });
+
+    function cleanText(text) {
+        let cleaned = text;
+        stopWords.forEach(word => {
+            const regex = new RegExp("\\b" + word + "\\b", 'g');
+            cleaned = cleaned.replace(regex, ' ');
+        });
+        cleaned = cleaned.replace(/[!@#$%^&*()_+={}\[\]:;"'<>,.?\/\\|`~–—\-\n\r\t]/g, ' ');
+        cleaned = cleaned.replace(/[0-9๐-๙]/g, ' ');
+        cleaned = cleaned.replace(/[ก-ฮ]\.[ก-ฮ]?\.?/g, ' ');
+        return cleaned;
+    }
+
+    function runCoding() {
+        if (!rawText) return alert("กรุณาอัปโหลดไฟล์ก่อน");
+        
+        const cleanedText = cleanText(rawText);
+        let words = cleanedText.split(/\s+/).filter(w => w.length > 2 && !stopWords.includes(w));
+
+        // ดึงคำหลักจาก Config Box
+        const customInput = document.getElementById('customKeywords').value;
+        const customTags = customInput.split(',').map(t => t.trim()).filter(t => t !== "");
+
+        analysisResults.totalWords = words.length;
+        let freq = {};
+        
+        // ถ้ายะระบุคำค้นหาพิเศษ ให้ความสำคัญกับคำเหล่านั้นก่อน
+        words.forEach(w => freq[w] = (freq[w] || 0) + 1);
+        
+        let sortedEntries = Object.entries(freq).sort((a,b) => b[1] - a[1]);
+
+        // ถ้ามีการระบุคำ 3-7 คำ ให้ดึงคำเหล่านั้นมาแสดงก่อน (ถ้ามีในข้อความ)
+        if (customTags.length > 0) {
+            const priorityList = sortedEntries.filter(entry => customTags.includes(entry[0]));
+            const normalList = sortedEntries.filter(entry => !customTags.includes(entry[0]));
+            analysisResults.coding = [...priorityList, ...normalList].slice(0, 10);
+        } else {
+            analysisResults.coding = sortedEntries.slice(0, 10);
+        }
+
+        const tbody = document.getElementById('tbody-coding');
+        tbody.innerHTML = "";
+        analysisResults.coding.forEach((item, idx) => {
+            let percent = ((item[1] / words.length) * 100).toFixed(2);
+            tbody.innerHTML += `<tr><td>${idx+1}</td><td>${item[0]}</td><td>${item[1]} ครั้ง</td><td>${percent}%</td></tr>`;
+        });
+        document.getElementById('table-coding').style.display = "table";
+        renderBarChart();
+    }
+
+    // --- ฟังก์ชันอื่นๆ คงเดิม (Chart, Topics, Network, Download) ---
+    function renderBarChart() {
+        const ctx = document.getElementById('barChart').getContext('2d');
+        document.getElementById('chart-wrapper').style.display = "block";
+        if (myChart) myChart.destroy();
+        const whitePlugin = { id: 'customBG', beforeDraw: (c) => { const ctx = c.ctx; ctx.save(); ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = 'white'; ctx.fillRect(0, 0, c.width, c.height); ctx.restore(); } };
+        myChart = new Chart(ctx, {
+            type: 'bar',
+            data: { labels: analysisResults.coding.map(i => i[0]), datasets: [{ label: 'ความถี่รหัส', data: analysisResults.coding.map(i => i[1]), backgroundColor: '#3498db' }] },
+            options: { responsive: true, maintainAspectRatio: false },
+            plugins: [whitePlugin]
+        });
+    }
+
+    function runTopics() {
+        if (analysisResults.coding.length === 0) runCoding();
+        analysisResults.topics = [
+            { theme: "กลุ่มประเด็นที่ 1", codes: analysisResults.coding.slice(0, 3).map(i => i[0]).join(", ") },
+            { theme: "กลุ่มประเด็นที่ 2", codes: analysisResults.coding.slice(3, 6).map(i => i[0]).join(", ") },
+            { theme: "กลุ่มประเด็นที่ 3", codes: analysisResults.coding.slice(6, 10).map(i => i[0]).join(", ") }
+        ];
+        const tbody = document.getElementById('tbody-topics');
+        tbody.innerHTML = "";
+        analysisResults.topics.forEach(item => { tbody.innerHTML += `<tr><td>${item.theme}</td><td>${item.codes}</td></tr>`; });
+        document.getElementById('table-topics').style.display = "table";
+    }
+
+    function runNetwork() {
+        if (analysisResults.coding.length === 0) runCoding();
+        const vizDiv = document.getElementById('network-viz');
+        vizDiv.style.display = "block";
+        document.getElementById('btnDownPNG').style.display = "inline-flex";
+        const nodes = analysisResults.coding.map((item, i) => ({ id: i, label: item[0], value: item[1] }));
+        const edges = nodes.slice(1).map((n, i) => ({ from: 0, to: n.id }));
+        const options = { nodes: { shape: 'dot', font: { size: 16, face: 'Sarabun' }, color: '#3498db' }, background: 'white' };
+        new vis.Network(vizDiv, { nodes: new vis.DataSet(nodes), edges: new vis.DataSet(edges) }, options);
+    }
+
+    function downloadNetworkPNG() {
+        const canvas = document.querySelector('#network-viz canvas');
+        if (!canvas) return;
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = canvas.width; tempCanvas.height = canvas.height;
+        const tempCtx = tempCanvas.getContext('2d');
+        tempCtx.fillStyle = 'white'; tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+        tempCtx.drawImage(canvas, 0, 0);
+        const link = document.createElement('a');
+        link.download = 'Network_Analysis.png'; link.href = tempCanvas.toDataURL("image/png"); link.click();
+    }
+
+    function runAll() { runCoding(); runTopics(); runNetwork(); }
+
+    async function exportToWord() {
+        if (analysisResults.coding.length === 0) return alert("ประมวลผลก่อนครับ");
+        const { Document, Packer, Paragraph, Table, TableRow, TableCell, WidthType, HeadingLevel } = window.docx;
+        const codingRows = [new TableRow({ children: [new TableCell({ children: [new Paragraph("ลำดับ")] }), new TableCell({ children: [new Paragraph("รหัส")] }), new TableCell({ children: [new Paragraph("ความถี่")] }), new TableCell({ children: [new Paragraph("ร้อยละ")] })] })];
+        analysisResults.coding.forEach((item, idx) => {
+            codingRows.push(new TableRow({ children: [new TableCell({ children: [new Paragraph((idx+1).toString())] }), new TableCell({ children: [new Paragraph(item[0])] }), new TableCell({ children: [new Paragraph(item[1].toString())] }), new TableCell({ children: [new Paragraph(((item[1] / analysisResults.totalWords) * 100).toFixed(2) + "%")] })] }));
+        });
+        const doc = new Document({ sections: [{ children: [new Paragraph({ text: "รายงานการวิเคราะห์ (Custom Precision Cleaned)", heading: HeadingLevel.TITLE }), new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: codingRows })] }] });
+        saveAs(await Packer.toBlob(doc), "Analysis_Report.docx");
+    }
+</script>
+</body>
+</html>
